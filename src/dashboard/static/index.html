@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>SupaTrader // Quantitative Terminal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <style>
+    body { background-color: #0b0e14; color: #d1d5db; font-family: 'Segoe UI', system-ui, -apple-system, sans-serif; }
+    .card { background: rgba(18, 24, 38, 0.85); border: 1px solid rgba(255, 255, 255, 0.08); backdrop-filter: blur(12px); border-radius: 12px; }
+    .glow-green { box-shadow: 0 0 15px rgba(16, 185, 129, 0.25); }
+    .mono { font-family: 'Consolas', 'Fira Code', monospace; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col p-4 md:p-6 select-none">
+  <!-- Top Navigation & System Health -->
+  <header class="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-gray-800">
+    <div class="flex items-center space-x-3">
+      <div class="w-3.5 h-3.5 rounded-full bg-emerald-500 animate-pulse glow-green"></div>
+      <h1 class="text-xl font-bold tracking-wider text-white mono">SUPATRADER <span class="text-xs px-2 py-0.5 rounded bg-emerald-950 text-emerald-400 border border-emerald-800 ml-2">LIVE v1.0</span></h1>
+    </div>
+
+    <!-- Quick Telemetry Badges -->
+    <div class="flex flex-wrap items-center gap-3 text-xs mono">
+      <div class="card px-3 py-1.5 flex items-center gap-2">
+        <span class="text-gray-400">RAM:</span>
+        <span id="stat-ram" class="text-emerald-400 font-semibold">85.4 MB</span>
+      </div>
+      <div class="card px-3 py-1.5 flex items-center gap-2">
+        <span class="text-gray-400">UPTIME:</span>
+        <span id="stat-uptime" class="text-gray-200">0h 02m 14s</span>
+      </div>
+      <div class="card px-3 py-1.5 flex items-center gap-2">
+        <span class="text-gray-400">STORAGE (D:\):</span>
+        <span id="stat-storage" class="text-cyan-400 font-semibold">CONNECTED (1.6TB)</span>
+      </div>
+      <div class="card px-3 py-1.5 flex items-center gap-2">
+        <span class="text-gray-400">LIVE EQUITY:</span>
+        <span id="stat-equity" class="text-amber-400 font-bold">$50.00</span>
+      </div>
+      <button id="btn-halt" onclick="toggleHalt()" class="px-3 py-1.5 rounded bg-rose-950 hover:bg-rose-900 text-rose-300 border border-rose-800 font-semibold transition">
+        CIRCUIT BREAKER: <span id="stat-halt">ACTIVE</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Grid Layout -->
+  <div class="grid grid-cols-1 lg:grid-cols-4 gap-6 flex-1">
+    
+    <!-- Left Column: Live Chart & Dollar Bars & Polymarket (3 Cols) -->
+    <div class="lg:col-span-3 flex flex-col gap-6">
+      
+      <!-- Live Dollar Bar Chart Card -->
+      <div class="card p-4 flex-1 flex flex-col min-h-[460px]">
+        <div class="flex items-center justify-between mb-3">
+          <div class="flex items-center gap-3">
+            <span class="text-sm font-semibold text-white mono" id="chart-symbol">BTC-PERP // DOLLAR BARS ($25k)</span>
+            <span id="live-price" class="text-lg font-bold text-emerald-400 mono">$77,060.00</span>
+          </div>
+          <div class="flex gap-2 text-xs mono">
+            <button onclick="setSymbol('BTC')" id="btn-sym-btc" class="px-2.5 py-1 rounded bg-emerald-600 text-white font-medium border border-emerald-500">BTC</button>
+            <button onclick="setSymbol('ETH')" id="btn-sym-eth" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-white font-medium border border-gray-700">ETH</button>
+            <button onclick="setSymbol('SOL')" id="btn-sym-sol" class="px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-white font-medium border border-gray-700">SOL</button>
+          </div>
+        </div>
+        <div id="chart-container" class="flex-1 w-full rounded overflow-hidden min-h-[380px]"></div>
+      </div>
+
+      <!-- Polymarket Prediction Radar & Lead-Lag Arbitrage Monitor Card -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3 border-b border-gray-800 pb-2">
+          <div class="flex items-center gap-2">
+            <div class="w-2.5 h-2.5 rounded-full bg-cyan-400 animate-pulse"></div>
+            <h2 class="text-sm font-semibold text-white mono">POLYMARKET PREDICTION RADAR & LEAD-LAG ARBITRAGE SCANNER</h2>
+          </div>
+          <span class="text-xs text-cyan-400 mono" id="poly-status">10 Active CLOB Markets Streaming</span>
+        </div>
+        <div id="poly-markets-grid" class="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-60 overflow-y-auto pr-1">
+          <div class="text-gray-500 text-xs mono text-center py-4 col-span-2">Connecting to Polymarket CLOB feeds...</div>
+        </div>
+      </div>
+
+      <!-- Live Order Blotter & Execution Log -->
+      <div class="card p-4">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-semibold text-white mono">LIVE EXECUTION BLOTTER & ORDERS ($10 MICRO-TICKETS)</h2>
+          <span class="text-xs text-gray-400 mono" id="order-count">Total Orders: 0</span>
+        </div>
+        <div class="overflow-x-auto max-h-48 overflow-y-auto">
+          <table class="w-full text-left text-xs mono">
+            <thead class="text-gray-400 border-b border-gray-800">
+              <tr>
+                <th class="pb-2">TIME</th>
+                <th class="pb-2">ORDER ID</th>
+                <th class="pb-2">SYMBOL</th>
+                <th class="pb-2">SIDE</th>
+                <th class="pb-2">SIZE</th>
+                <th class="pb-2">PRICE</th>
+                <th class="pb-2">FEE</th>
+                <th class="pb-2">STATUS</th>
+              </tr>
+            </thead>
+            <tbody id="orders-table" class="divide-y divide-gray-800/50 text-gray-300">
+              <tr><td colspan="8" class="py-4 text-center text-gray-500">Waiting for strategy execution triggers...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Right Column: AI Retraining & Microstructure & Positions (1 Col) -->
+    <div class="flex flex-col gap-6">
+      
+      <!-- AI Model Intelligence & Adaptive Retraining Card -->
+      <div class="card p-4 flex flex-col gap-3">
+        <div class="flex items-center justify-between pb-2 border-b border-gray-800">
+          <h2 class="text-sm font-semibold text-white mono">AI MODEL INTELLIGENCE</h2>
+          <span id="ai-model-version" class="px-1.5 py-0.5 rounded text-[10px] bg-purple-950 text-purple-300 border border-purple-800 font-semibold mono">v1.0 ACTIVE</span>
+        </div>
+        
+        <div class="grid grid-cols-2 gap-2 text-xs mono">
+          <div class="p-2 rounded bg-gray-800/50 border border-gray-700/50">
+            <span class="text-gray-400 text-[10px] block">META WIN RATE</span>
+            <span id="ai-win-rate" class="text-emerald-400 font-bold text-sm">63.0%</span>
+          </div>
+          <div class="p-2 rounded bg-gray-800/50 border border-gray-700/50">
+            <span class="text-gray-400 text-[10px] block">BRIER SCORE</span>
+            <span id="ai-brier-score" class="text-cyan-400 font-bold text-sm">0.184</span>
+          </div>
+        </div>
+
+        <div class="text-[11px] mono flex justify-between items-center text-gray-400 pt-1">
+          <span>REGIME DRIFT:</span>
+          <span id="ai-drift-status" class="text-emerald-400 font-semibold">STABLE REGIME</span>
+        </div>
+
+        <button id="btn-retrain" onclick="triggerRetrain()" class="w-full py-2 rounded bg-gradient-to-r from-purple-800 to-indigo-700 hover:from-purple-700 hover:to-indigo-600 text-white font-semibold text-xs mono transition flex items-center justify-center gap-2 shadow-lg shadow-purple-900/30">
+          <span>⚡ RETRAIN MODEL NOW</span>
+        </button>
+        <span id="ai-retrain-note" class="text-[9px] text-gray-500 text-center mono">Auto-retrains nightly at 00:00 UTC with zero downtime</span>
+      </div>
+
+      <!-- Microstructure Radar Card -->
+      <div class="card p-4 flex flex-col gap-4">
+        <h2 class="text-sm font-semibold text-white mono pb-2 border-b border-gray-800">MICROSTRUCTURE RADAR</h2>
+        
+        <!-- OFI Meter -->
+        <div>
+          <div class="flex justify-between text-xs mono mb-1">
+            <span class="text-gray-400">Order Flow Imbalance (OFI):</span>
+            <span id="radar-ofi" class="font-bold text-emerald-400">+1.24</span>
+          </div>
+          <div class="w-full bg-gray-800 h-2 rounded-full overflow-hidden">
+            <div id="radar-ofi-bar" class="bg-emerald-500 h-full w-[60%] transition-all duration-300"></div>
+          </div>
+        </div>
+
+        <!-- Hawkes Cascade Ratio -->
+        <div>
+          <div class="flex justify-between text-xs mono mb-1">
+            <span class="text-gray-400">Hawkes Cascade Ratio (η):</span>
+            <span id="radar-hawkes" class="font-bold text-emerald-400">0.42</span>
+          </div>
+          <div class="w-full bg-gray-800 h-2 rounded-full overflow-hidden">
+            <div id="radar-hawkes-bar" class="bg-emerald-500 h-full w-[42%] transition-all duration-300"></div>
+          </div>
+          <span class="text-[10px] text-gray-500 mt-1 block">η ≥ 1.0 indicates runaway liquidation cascade</span>
+        </div>
+
+        <!-- Spread & Skew -->
+        <div class="grid grid-cols-2 gap-2 text-xs mono pt-2 border-t border-gray-800">
+          <div>
+            <span class="text-gray-500 text-[10px] block">SPREAD</span>
+            <span id="radar-spread" class="text-white font-semibold">$0.50</span>
+          </div>
+          <div>
+            <span class="text-gray-500 text-[10px] block">GARCH VOL</span>
+            <span id="radar-vol" class="text-cyan-400 font-semibold">2.45%</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Active Open Positions Card with Live PnL -->
+      <div class="card p-4 flex-1 flex flex-col">
+        <div class="flex items-center justify-between pb-2 mb-3 border-b border-gray-800">
+          <h2 class="text-sm font-semibold text-white mono">LIVE OPEN POSITIONS</h2>
+          <span class="text-[10px] text-gray-400 mono">UNREALIZED PnL</span>
+        </div>
+        <div id="positions-list" class="flex flex-col gap-2.5 text-xs mono flex-1">
+          <div class="text-gray-500 text-center py-6">No open leveraged positions</div>
+        </div>
+      </div>
+
+      <!-- Active Strategies Card -->
+      <div class="card p-4">
+        <h2 class="text-sm font-semibold text-white mono pb-2 mb-3 border-b border-gray-800">ACTIVE QUANT STRATEGIES</h2>
+        <div class="space-y-2 text-xs mono">
+          <div class="flex items-center justify-between p-2 rounded bg-gray-800/40 border border-gray-700/50">
+            <span>1. Cascade Momentum</span>
+            <span class="text-emerald-400 font-semibold">RUNNING</span>
+          </div>
+          <div class="flex items-center justify-between p-2 rounded bg-gray-800/40 border border-gray-700/50">
+            <span>2. Kalman Stat-Arb</span>
+            <span class="text-emerald-400 font-semibold">RUNNING</span>
+          </div>
+          <div class="flex items-center justify-between p-2 rounded bg-gray-800/40 border border-gray-700/50">
+            <span>3. Polymarket Lead-Lag</span>
+            <span class="text-cyan-400 font-semibold">STREAMING</span>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+  </div>
+
+  <script>
+    let currentSymbol = 'BTC';
+    let chart = null;
+    let candleSeries = null;
+
+    function initChart() {
+      const container = document.getElementById('chart-container');
+      if (!container || !window.LightweightCharts) return;
+
+      try {
+        chart = LightweightCharts.createChart(container, {
+          width: container.clientWidth || 800,
+          height: container.clientHeight || 380,
+          layout: { background: { color: 'transparent' }, textColor: '#9ca3af' },
+          grid: { vertLines: { color: 'rgba(255,255,255,0.03)' }, horzLines: { color: 'rgba(255,255,255,0.03)' } },
+          crosshair: { mode: LightweightCharts.CrosshairMode.Normal },
+          timeScale: { timeVisible: true, secondsVisible: false, borderColor: 'rgba(255,255,255,0.08)' }
+        });
+
+        const seriesOptions = {
+          upColor: '#10b981', downColor: '#ef4444',
+          borderUpColor: '#10b981', borderDownColor: '#ef4444',
+          wickUpColor: '#10b981', wickDownColor: '#ef4444'
+        };
+
+        if (typeof chart.addCandlestickSeries === 'function') {
+          candleSeries = chart.addCandlestickSeries(seriesOptions);
+        } else if (typeof chart.addSeries === 'function' && LightweightCharts.CandlestickSeries) {
+          candleSeries = chart.addSeries(LightweightCharts.CandlestickSeries, seriesOptions);
+        }
+
+        window.addEventListener('resize', () => {
+          if (chart && container) {
+            chart.applyOptions({ width: container.clientWidth, height: container.clientHeight });
+          }
+        });
+      } catch (err) {
+        console.error("Chart init error:", err);
+      }
+    }
+
+    function setSymbol(sym) {
+      currentSymbol = sym;
+      document.getElementById('chart-symbol').innerText = sym + '-PERP // DOLLAR BARS ($25k)';
+      
+      ['BTC', 'ETH', 'SOL'].forEach(s => {
+        const btn = document.getElementById('btn-sym-' + s.toLowerCase());
+        if (btn) {
+          if (s === sym) {
+            btn.className = 'px-2.5 py-1 rounded bg-emerald-600 text-white font-medium border border-emerald-500';
+          } else {
+            btn.className = 'px-2.5 py-1 rounded bg-gray-800 hover:bg-gray-700 text-white font-medium border border-gray-700';
+          }
+        }
+      });
+
+      fetchBars();
+      fetchLiveState();
+    }
+
+    async function fetchStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const data = await res.json();
+        if (data.ram_usage_mb !== undefined) {
+          document.getElementById('stat-ram').innerText = data.ram_usage_mb + ' MB';
+        }
+        if (data.uptime_human) {
+          document.getElementById('stat-uptime').innerText = data.uptime_human;
+        }
+        if (data.current_equity !== undefined) {
+          document.getElementById('stat-equity').innerText = '$' + Number(data.current_equity).toLocaleString('en-US', {minimumFractionDigits: 2});
+        }
+        
+        const isHalted = data.risk_guardian_halted;
+        const haltBadge = document.getElementById('stat-halt');
+        haltBadge.innerText = isHalted ? 'HALTED' : 'ACTIVE';
+        haltBadge.className = isHalted ? 'text-rose-400 font-bold' : 'text-emerald-400 font-bold';
+      } catch (e) {}
+    }
+
+    async function fetchBars() {
+      try {
+        const res = await fetch('/api/bars?symbol=' + currentSymbol);
+        const bars = await res.json();
+        if (bars && Array.isArray(bars) && bars.length > 0 && candleSeries) {
+          candleSeries.setData(bars);
+          const last = bars[bars.length - 1];
+          if (last && last.close) {
+            document.getElementById('live-price').innerText = '$' + Number(last.close).toLocaleString('en-US', {minimumFractionDigits: 2});
+          }
+        }
+      } catch (e) {}
+    }
+
+    async function fetchLiveState() {
+      try {
+        const res = await fetch('/api/live_state?symbol=' + currentSymbol);
+        const data = await res.json();
+        if (data.last_price > 0) {
+          document.getElementById('live-price').innerText = '$' + Number(data.last_price).toLocaleString('en-US', {minimumFractionDigits: 2});
+        }
+        if (data.spread !== undefined) {
+          document.getElementById('radar-spread').innerText = '$' + Number(data.spread).toFixed(2);
+        }
+        if (data.garch_vol !== undefined) {
+          document.getElementById('radar-vol').innerText = Number(data.garch_vol).toFixed(2) + '%';
+        }
+      } catch (e) {}
+    }
+
+    async function fetchOrdersAndPositions() {
+      try {
+        const res = await fetch('/api/orders');
+        const data = await res.json();
+        
+        const tbody = document.getElementById('orders-table');
+        if (data.orders && data.orders.length > 0) {
+          tbody.innerHTML = data.orders.map(o => `
+            <tr>
+              <td class="py-2 text-gray-500">` + new Date(o.timestamp).toLocaleTimeString() + `</td>
+              <td class="py-2 text-gray-400">` + o.order_id + `</td>
+              <td class="py-2 text-white font-semibold">` + o.symbol + `</td>
+              <td class="py-2 ` + (o.side > 0 ? 'text-emerald-400 font-bold' : 'text-rose-400 font-bold') + `">` + (o.side > 0 ? 'BUY / LONG' : 'SELL / SHORT') + `</td>
+              <td class="py-2 text-gray-300">` + Number(o.size).toFixed(4) + `</td>
+              <td class="py-2 text-gray-200">$` + Number(o.filled_price).toLocaleString('en-US', {minimumFractionDigits: 2}) + `</td>
+              <td class="py-2 text-gray-400">$` + Number(o.fee_paid).toFixed(4) + `</td>
+              <td class="py-2"><span class="px-1.5 py-0.5 rounded text-[10px] bg-emerald-950 text-emerald-400 border border-emerald-800">` + o.status + `</span></td>
+            </tr>
+          `).join('');
+          document.getElementById('order-count').innerText = 'Total Orders: ' + data.orders.length;
+        }
+
+        const posContainer = document.getElementById('positions-list');
+        if (data.positions && Array.isArray(data.positions) && data.positions.length > 0) {
+          posContainer.innerHTML = data.positions.map(p => {
+            const isProfit = p.unrealized_pnl >= 0;
+            const pnlSign = isProfit ? '+' : '';
+            const pnlColor = isProfit ? 'text-emerald-400' : 'text-rose-400';
+            const sideBg = p.side === 'LONG' ? 'bg-emerald-950 text-emerald-300 border-emerald-800' : 'bg-rose-950 text-rose-300 border-rose-800';
+
+            return `
+              <div class="p-2.5 rounded bg-gray-800/60 border border-gray-700/70 flex flex-col gap-1.5">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-2">
+                    <span class="font-bold text-white text-sm">${p.symbol}</span>
+                    <span class="px-1.5 py-0.2 rounded text-[10px] border font-semibold ${sideBg}">${p.side}</span>
+                  </div>
+                  <span class="${pnlColor} font-bold text-sm">${pnlSign}$${Number(p.unrealized_pnl).toFixed(3)} (${pnlSign}${Number(p.unrealized_pnl_pct).toFixed(2)}%)</span>
+                </div>
+                <div class="grid grid-cols-3 text-[11px] text-gray-400 pt-1 border-t border-gray-700/40">
+                  <div>Size: <span class="text-gray-200">${Number(p.size).toFixed(4)}</span></div>
+                  <div>Entry: <span class="text-gray-200">$${Number(p.entry_price).toLocaleString('en-US', {minimumFractionDigits: 1})}</span></div>
+                  <div>Mark: <span class="text-gray-200">$${Number(p.mark_price).toLocaleString('en-US', {minimumFractionDigits: 1})}</span></div>
+                </div>
+              </div>
+            `;
+          }).join('');
+        } else {
+          posContainer.innerHTML = '<div class="text-gray-500 text-center py-6">No open leveraged positions</div>';
+        }
+      } catch (e) {}
+    }
+
+    async function fetchPolymarketRadar() {
+      try {
+        const res = await fetch('/api/polymarket');
+        const data = await res.json();
+        const grid = document.getElementById('poly-markets-grid');
+        
+        if (data.markets && data.markets.length > 0) {
+          grid.innerHTML = data.markets.map(m => {
+            const statusColor = m.signal_status === 'MISPRICING DETECTED' ? 'bg-rose-950 text-rose-300 border-rose-800' :
+                               (m.signal_status === 'SPREAD EXPANDING' ? 'bg-amber-950 text-amber-300 border-amber-800' :
+                               'bg-cyan-950 text-cyan-300 border-cyan-800');
+            
+            return `
+              <div class="p-2.5 rounded bg-gray-800/40 border border-gray-700/60 flex flex-col justify-between gap-2">
+                <div>
+                  <div class="flex items-center justify-between gap-2 mb-1">
+                    <span class="text-xs font-semibold text-white truncate max-w-[240px]" title="${m.title}">${m.title}</span>
+                    <span class="px-1.5 py-0.5 rounded text-[9px] border font-semibold ${statusColor}">${m.signal_status}</span>
+                  </div>
+                  <p class="text-[11px] text-gray-400 truncate">${m.question}</p>
+                </div>
+                
+                <div>
+                  <div class="flex justify-between text-[11px] mono mb-1">
+                    <span class="text-emerald-400 font-bold">YES: ${m.yes_prob_pct}% ($${m.best_bid.toFixed(2)})</span>
+                    <span class="text-rose-400 font-bold">NO: ${m.no_prob_pct}%</span>
+                  </div>
+                  <div class="w-full bg-gray-800 h-2 rounded-full overflow-hidden flex">
+                    <div class="bg-emerald-500 h-full" style="width: ${m.yes_prob_pct}%"></div>
+                    <div class="bg-rose-500 h-full" style="width: ${m.no_prob_pct}%"></div>
+                  </div>
+                </div>
+
+                <div class="flex items-center justify-between text-[10px] mono text-gray-400 pt-1 border-t border-gray-800">
+                  <span>CLOB Spread: <span class="text-white font-semibold">${m.spread_cents}¢</span></span>
+                  <span>Lead-Lag Drift: <span class="text-cyan-400 font-semibold">${m.lead_lag_deviation_pct}%</span></span>
+                </div>
+              </div>
+            `;
+          }).join('');
+        }
+      } catch (e) {}
+    }
+
+    async function fetchRetrainStatus() {
+      try {
+        const res = await fetch('/api/retrain_status');
+        const data = await res.json();
+        
+        if (data.active_model_version) {
+          document.getElementById('ai-model-version').innerText = data.active_model_version + ' ACTIVE';
+        }
+        if (data.win_rate_pct !== undefined) {
+          document.getElementById('ai-win-rate').innerText = data.win_rate_pct + '%';
+        }
+        if (data.brier_score !== undefined) {
+          document.getElementById('ai-brier-score').innerText = data.brier_score;
+        }
+        if (data.drift_status) {
+          document.getElementById('ai-drift-status').innerText = data.drift_status;
+        }
+        
+        const btn = document.getElementById('btn-retrain');
+        if (data.is_retraining) {
+          btn.innerHTML = '<span class="animate-spin">🔄</span> RETRAINING IN PROGRESS...';
+          btn.disabled = true;
+          btn.className = 'w-full py-2 rounded bg-purple-900 text-purple-300 font-semibold text-xs mono opacity-75 cursor-not-allowed flex items-center justify-center gap-2';
+        } else {
+          btn.innerHTML = '<span>⚡ RETRAIN MODEL NOW</span>';
+          btn.disabled = false;
+          btn.className = 'w-full py-2 rounded bg-gradient-to-r from-purple-800 to-indigo-700 hover:from-purple-700 hover:to-indigo-600 text-white font-semibold text-xs mono transition flex items-center justify-center gap-2 shadow-lg shadow-purple-900/30';
+        }
+      } catch (e) {}
+    }
+
+    async function triggerRetrain() {
+      const btn = document.getElementById('btn-retrain');
+      btn.innerHTML = '<span class="animate-spin">🔄</span> INITIATING RETRAIN...';
+      btn.disabled = true;
+      try {
+        await fetch('/api/retrain', { method: 'POST' });
+        setTimeout(fetchRetrainStatus, 1000);
+      } catch (e) {}
+    }
+
+    async function toggleHalt() {
+      await fetch('/api/emergency_halt', { method: 'POST' });
+      fetchStatus();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      initChart();
+      fetchStatus();
+      fetchBars();
+      fetchLiveState();
+      fetchOrdersAndPositions();
+      fetchPolymarketRadar();
+      fetchRetrainStatus();
+      setInterval(fetchStatus, 2000);
+      setInterval(fetchBars, 3000);
+      setInterval(fetchLiveState, 1000);
+      setInterval(fetchOrdersAndPositions, 2000);
+      setInterval(fetchPolymarketRadar, 2000);
+      setInterval(fetchRetrainStatus, 3000);
+    });
+  </script>
+</body>
+</html>

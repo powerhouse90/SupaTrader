@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "supatrader"
+version = "0.1.0"
+description = "Autonomous Quantitative Trading Harness"
+requires-python = ">=3.11"
+dependencies = [
+    "numpy",
+    "pandas",
+    "polars",
+    "duckdb",
+    "scipy",
+    "scikit-learn",
+    "numba",
+    "pydantic",
+    "pyarrow",
+]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]

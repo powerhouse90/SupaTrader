@@ -1,0 +1,35 @@
+# Virtual Environment
+.venv/
+env/
+venv/
+ENV/
+
+# Python Cache & Bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Local Data Lake & Large Parquet Files
+data/
+*.parquet
+*.h5
+*.feather
+*.log
+
+# Sensitive Credentials & Keys
+.env
+.env.*
+*.pem
+*.key
+
+# IDE & OS Files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# System Generated & Scratch
+scratch/
